@@ -26,66 +26,214 @@ jobs:
         run: |
           mkdir -p app/src/main/java/com/sadhana/moumita/duochat
           mkdir -p app/src/main/assets/www
-          
-          cp AndroidManifest.xml app/src/main/AndroidManifest.xml
-          cp MainActivity.java app/src/main/java/com/sadhana/moumita/duochat/MainActivity.java
-          cp -r www/* app/src/main/assets/www/
 
-          cat << 'EOF' > settings.gradle
-          rootProject.name = "DuoChat"
-          include ':app'
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              package="com.sadhana.moumita.duochat">
+
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.CAMERA" />
+              <uses-permission android:name="android.permission.RECORD_AUDIO" />
+              <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
+              <uses-feature android:name="android.hardware.camera" android:required="false" />
+              <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+
+              <application
+                  android:allowBackup="true"
+                  android:label="ডিউ চ্যাট"
+                  android:supportsRtl="true"
+                  android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+                  android:usesCleartextTraffic="true">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:screenOrientation="portrait">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
           EOF
 
-          cat << 'EOF' > build.gradle
-          buildscript {
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-              dependencies {
-                  classpath 'com.android.tools.build:gradle:8.2.2'
-              }
-          }
-          allprojects {
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-          EOF
+          cat << 'EOF' > app/src/main/java/com/sadhana/moumita/duochat/MainActivity.java
+          package com.sadhana.moumita.duochat;
 
-          cat << 'EOF' > app/build.gradle
-          plugins {
-              id 'com.android.application'
-          }
-          android {
-              namespace 'com.sadhana.moumita.duochat'
-              compileSdk 34
-              defaultConfig {
-                  applicationId "com.sadhana.moumita.duochat"
-                  minSdk 24
-                  targetSdk 34
-                  versionCode 1
-                  versionName "1.0"
+          import android.Manifest;
+          import android.app.Activity;
+          import android.content.pm.PackageManager;
+          import android.os.Bundle;
+          import android.webkit.PermissionRequest;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import androidx.core.app.ActivityCompat;
+          import androidx.core.content.ContextCompat;
+
+          public class MainActivity extends Activity {
+              private WebView webView;
+              private static final int PERMISSION_REQUEST_CODE = 101;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ||
+                      ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                      ActivityCompat.requestPermissions(this, new String[]{
+                          Manifest.permission.CAMERA,
+                          Manifest.permission.RECORD_AUDIO
+                      }, PERMISSION_REQUEST_CODE);
+                  }
+
+                  webView = new WebView(this);
+                  setContentView(webView);
+
+                  WebSettings settings = webView.getSettings();
+                  settings.setJavaScriptEnabled(true);
+                  settings.setDomStorageEnabled(true);
+                  settings.setMediaPlaybackRequiresUserGesture(false);
+                  settings.setAllowFileAccess(true);
+
+                  webView.setWebViewClient(new WebViewClient());
+
+                  webView.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public void onPermissionRequest(final PermissionRequest request) {
+                          runOnUiThread(() -> request.grant(request.getResources()));
+                      }
+                  });
+
+                  webView.loadUrl("file:///android_asset/www/index.html");
               }
-              buildTypes {
-                  release {
-                      minifyEnabled false
+
+              @Override
+              public void onBackPressed() {
+                  if (webView.canGoBack()) {
+                      webView.goBack();
+                  } else {
+                      super.onBackPressed();
                   }
               }
           }
-          dependencies {
-              implementation 'androidx.core:core:1.12.0'
-          }
           EOF
 
-          gradle wrapper --gradle-version 8.5
-
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Duo-Chat-Sadhana-Moumita-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          cat << 'EOF' > app/src/main/assets/www/index.html
+          <!DOCTYPE html>
+          <html lang="bn">
+          <head>
+              <meta charset="UTF-8">
+              <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+              <title>ডিউ চ্যাট - সাধনা ও মৌমিতা</title>
+              <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+              <style>
+                  * {
+                      box-sizing: border-box;
+                      margin: 0;
+                      padding: 0;
+                      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                  }
+                  body {
+                      background-color: #0b141a;
+                      color: #e9edef;
+                      height: 100dvh;
+                      display: flex;
+                      flex-direction: column;
+                      overflow: hidden;
+                  }
+                  #login-screen {
+                      position: fixed;
+                      inset: 0;
+                      background: #111b21;
+                      z-index: 100;
+                      display: flex;
+                      flex-direction: column;
+                      justify-content: center;
+                      align-items: center;
+                      padding: 20px;
+                      text-align: center;
+                  }
+                  .login-box {
+                      background: #202c33;
+                      padding: 30px 20px;
+                      border-radius: 16px;
+                      width: 100%;
+                      max-width: 360px;
+                      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+                  }
+                  .login-box h2 {
+                      color: #00a884;
+                      margin-bottom: 8px;
+                  }
+                  .login-box p {
+                      font-size: 13px;
+                      color: #8696a0;
+                      margin-bottom: 20px;
+                  }
+                  input[type="password"] {
+                      width: 100%;
+                      padding: 12px;
+                      border-radius: 8px;
+                      border: 1px solid #374248;
+                      background: #2a3942;
+                      color: #fff;
+                      font-size: 15px;
+                      margin-bottom: 18px;
+                      text-align: center;
+                      outline: none;
+                  }
+                  .user-btn {
+                      width: 100%;
+                      padding: 14px;
+                      margin-bottom: 12px;
+                      border: none;
+                      border-radius: 10px;
+                      font-size: 16px;
+                      font-weight: bold;
+                      cursor: pointer;
+                      transition: 0.2s;
+                  }
+                  .btn-sadhana {
+                      background: #00a884;
+                      color: #111b21;
+                  }
+                  .btn-moumita {
+                      background: #027eb5;
+                      color: #fff;
+                  }
+                  .user-btn:active {
+                      transform: scale(0.97);
+                  }
+                  header {
+                      background: #202c33;
+                      padding: 12px 16px;
+                      display: flex;
+                      justify-content: space-between;
+                      align-items: center;
+                      border-bottom: 1px solid #2a3942;
+                  }
+                  .profile-info h3 {
+                      font-size: 17px;
+                      color: #e9edef;
+                  }
+                  .status {
+                      font-size: 12px;
+                      color: #8696a0;
+                  }
+                  .status.online {
+                      color: #00a884;
+                      font-weight: bold;
+                  }
+                  .call-actions button {
+                      background: #00a884;
+                      color: #111b21;
+                      border: none;
+                      padding: 9px 14px;
+                      border-radius: 20px;
+                      font-weight: bold;
+                      font
