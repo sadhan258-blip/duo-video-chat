@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ডিউ চ্যাট - সাধনা ও মৌমিতা</title>
+    <!-- PeerJS লাইব্রেরি (সরাসরি P2P কানেকশনের জন্য) -->
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        body {
+            background-color: #0b141a;
+            color: #e9edef;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        /* লগইন বা পরিচয় নির্বাচন স্ক্রিন */
+        #login-screen {
+            position: fixed;
+            inset: 0;
+            background: #111b21;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            text-align: center;
+        }
+        .login-box {
+            background: #202c33;
+            padding: 30px 20px;
+            border-radius: 16px;
+            width: 100%;
+            max-width: 360px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+        }
+        .login-box h2 {
+            color: #00a884;
+            margin-bottom: 8px;
+        }
+        .login-box p {
+            font-size: 13px;
+            color: #8696a0;
+            margin-bottom: 20px;
+        }
+        input[type="password"] {
+            width: 100%;
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid #374248;
+            background: #2a3942;
+            color: #fff;
+            font-size: 15px;
+            margin-bottom: 18px;
+            text-align: center;
+            outline: none;
+        }
+        .user-btn {
+            width: 100%;
+            padding: 14px;
+            margin-bottom: 12px;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .btn-sadhana {
+            background: #00a884;
+            color: #111b21;
+        }
+        .btn-moumita {
+            background: #027eb5;
+            color: #fff;
+        }
+        .user-btn:active {
+            transform: scale(0.97);
+        }
+
+        /* হেডার */
+        header {
+            background: #202c33;
+            padding: 12px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #2a3942;
+        }
+        .profile-info h3 {
+            font-size: 17px;
+            color: #e9edef;
+        }
+        .status {
+            font-size: 12px;
+            color: #8696a0;
+        }
+        .status.online {
+            color: #00a884;
+            font-weight: bold;
+        }
+        .call-actions button {
+            background: #00a884;
+            color: #111b21;
+            border: none;
+            padding: 9px 14px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        /* ভিডিও কল এরিয়া */
+        #video-container {
+            display: none;
+            position: relative;
+            background: #000;
+            height: 55%;
+            width: 100%;
+        }
+        #remote-video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        #local-video {
+            position: absolute;
+            bottom: 12px;
+            right: 12px;
+            width: 100px;
+            height: 140px;
+            object-fit: cover;
+            border-radius: 10px;
+            border: 2px solid #00a884;
+            background: #222;
+        }
+        .video-controls {
+            position: absolute;
+            bottom: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 15px;
+        }
+        .ctrl-btn {
+            width: 46px;
+            height: 46px;
+            border-radius: 50%;
+            border: none;
+            font-size: 18px;
+            cursor: pointer;
+            color: white;
+            background: rgba(42, 57, 66, 0.85);
+        }
+        .end-call {
+            background: #ea0038;
+        }
+
+        /* চ্যাট এরিয়া */
+        #chat-box {
+            flex: 1;
+            padding: 15px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            background-image: radial-gradient(#1f2c33 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+        .msg {
+            max-width: 78%;
+            padding: 9px 13px;
+            border-radius: 10px;
+            font-size: 15px;
+            line-height: 1.4;
+            word-wrap: break-word;
+        }
+        .msg.sent {
+            align-self: flex-end;
+            background: #005c4b;
+            color: #e9edef;
+            border-bottom-right-radius: 2px;
+        }
+        .msg.received {
+            align-self: flex-start;
+            background: #202c33;
+            color: #e9edef;
+            border-bottom-left-radius: 2px;
+        }
+        .system-msg {
+            align-self: center;
+            background: #182229;
+            color: #8696a0;
+            font-size: 12px;
+            padding: 5px 12px;
+            border-radius: 12px;
+        }
+
+        /* মেসেজ ইনপুট */
+        .input-area {
+            background: #202c33;
+            padding: 10px;
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+        #msg-input {
+            flex: 1;
+            padding: 11px 15px;
+            border-radius: 24px;
+            border: none;
+            background: #2a3942;
+            color: #fff;
+            font-size: 15px;
+            outline: none;
+        }
+        #send-btn {
+            background: #00a884;
+            color: #111b21;
+            border: none;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- লগইন ও পরিচয় স্ক্রিন -->
+    <div id="login-screen">
+        <div class="login-box">
+            <h2>🔒 ডিউ চ্যাট (Duo Chat)</h2>
+            <p>শুধুমাত্র সাধনা এবং মৌমিতার ব্যক্তিগত ও সুরক্ষিত যোগাযোগের জন্য</p>
+            <input type="password" id="secret-code" placeholder="গোপন সিকিউরিটি কোড লিখুন (যেমন: 2026SM)" />
+            <button class="user-btn btn-sadhana" onclick="startApp('sadhana')">আমি সাধনা (Sadhana)</button>
+            <button class="user-btn btn-moumita" onclick="startApp('moumita')">আমি মৌমিতা (Moumita)</button>
+        </div>
+    </div>
+
+    <!-- মূল অ্যাপ স্ক্রিন -->
+    <header>
+        <div class="profile-info">
+            <h3 id="partner-name">অপেক্ষা করা হচ্ছে...</h3>
+            <div id="connection-status" class="status">সংযোগ খোঁজা হচ্ছে...</div>
+        </div>
+        <div class="call-actions">
+            <button onclick="startVideoCall()">📹 ভিডিও কল</button>
+        </div>
+    </header>
+
+    <!-- ভিডিও কল স্ক্রিন -->
+    <div id="video-container">
+        <video id="remote-video" autoplay playsinline></video>
+        <video id="local-video" autoplay muted playsinline></video>
+        <div class="video-controls">
+            <button class="ctrl-btn" id="mic-btn" onclick="toggleMic()">🎤</button>
+            <button class="ctrl-btn" id="cam-btn" onclick="toggleCam()">📷</button>
+            <button class="ctrl-btn end-call" onclick="endVideoCall()">📞</button>
+        </div>
+    </div>
+
+    <!-- চ্যাট বক্স -->
+    <div id="chat-box">
+        <div class="system-msg">🔒 এন্ড-টু-এন্ড এনক্রিপ্টেড ব্যক্তিগত চ্যাট। কোনো তথ্য সার্ভারে জমা থাকে না।</div>
+    </div>
+
+    <!-- মেসেজ পাঠানোর বক্স -->
+    <div class="input-area">
+        <input type="text" id="msg-input" placeholder="মেসেজ লিখুন..." onkeypress="handleKeyPress(event)" />
+        <button id="send-btn" onclick="sendMessage()">➤</button>
+    </div>
+
+    <script>
+        let peer = null;
+        let conn = null;
+        let currentCall = null;
+        let localStream = null;
+        let myId = '';
+        let partnerId = '';
+        let reconnectInterval = null;
+        let isMicOn = true;
+        let isCamOn = true;
+
+        function startApp(role) {
+            const secret = document.getElementById('secret-code').value.trim();
+            if (secret.length < 4) {
+                alert("নিরাপত্তার জন্য কমপক্ষে ৪ অক্ষরের একটি গোপন কোড দিন (যেমন: 9988)। দুজনকেই একই কোড দিতে হবে।");
+                return;
+            }
+
+            // সিক্রেট কোড দিয়ে ইউনিক এবং নিরাপদ আইডি তৈরি
+            const safeSecret = btoa(secret).replace(/[^a-zA-Z0-9]/g, '');
+            
+            if (role === 'sadhana') {
+                myId = `duo-sadhana-${safeSecret}`;
+                partnerId = `duo-moumita-${safeSecret}`;
+                document.getElementById('partner-name').innerText = "মৌমিতা (Moumita)";
+            } else {
+                myId = `duo-moumita-${safeSecret}`;
+                partnerId = `duo-sadhana-${safeSecret}`;
+                document.getElementById('partner-name').innerText = "সাধনা (Sadhana)";
+            }
+
+            document.getElementById('login-screen').style.display = 'none';
+            initPeer();
+        }
+
+        function initPeer() {
+            peer = new Peer(myId);
+
+            peer.on('open', (id) => {
+                updateStatus("অপেক্ষমান (অপরজন অনলাইনে এলেই যুক্ত হবে)", false);
+                connectToPartner();
+                // প্রতি ৪ সেকেন্ড পরপর অপরজন অনলাইনে আছে কিনা চেক করবে
+                reconnectInterval = setInterval(() => {
+                    if (!conn || !conn.open) {
+                        connectToPartner();
+                    }
+                }, 4000);
+            });
+
+            // অপর প্রান্ত থেকে চ্যাট কানেকশন এলে
+            peer.on('connection', (incomingConn) => {
+                // শুধুমাত্র নির্ধারিত পার্টনার ছাড়া অন্য কাউকে ব্লক করা
+                if (incomingConn.peer !== partnerId) {
+                    incomingConn.close();
+                    return;
+                }
+                conn = incomingConn;
+                setupConnectionEvents();
+            });
+
+            // অপর প্রান্ত থেকে ভিডিও কল এলে
+            peer.on('call', async (call) => {
+                if (call.peer !== partnerId) {
+                    call.close();
+                    return;
+                }
+                const accept = confirm(`${document.getElementById('partner-name').innerText} ভিডিও কল করছেন। রিসিভ করবেন?`);
+                if (accept) {
+                    try {
+                        localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                        document.getElementById('local-video').srcObject = localStream;
+                        document.getElementById('video-container').style.display = 'block';
+                        
+                        call.answer(localStream);
+                        currentCall = call;
+                        setupCallEvents(call);
+                    } catch (err) {
+                        alert("ক্যামেরা বা মাইক্রোফোনের পারমিশন পাওয়া যায়নি!");
+                    }
+                } else {
+                    call.close();
+                }
+            });
+
+            peer.on('error', (err) => {
+                if (err.type === 'unavailable-id') {
+                    alert("এই নামটি ইতিমধ্যে খোলা আছে! অন্য ট্যাব বা ডিভাইস থেকে বন্ধ করুন।");
+                }
+            });
+        }
+
+        function connectToPartner() {
+            if (conn && conn.open) return;
+            const outgoingConn = peer.connect(partnerId);
+            outgoingConn.on('open', () => {
+                conn = outgoingConn;
+                setupConnectionEvents();
+            });
+        }
+
+        function setupConnectionEvents() {
+            updateStatus("● অনলাইন (সুরক্ষিত সংযোগ)", true);
+            addSystemMessage("দুজন যুক্ত হয়েছেন। এখন চ্যাট ও ভিডিও কল করতে পারবেন।");
+
+            conn.on('data', (data) => {
+                if (data.type === 'chat') {
+                    appendMessage(data.text, 'received');
+                } else if (data.type === 'end-call') {
+                    closeVideoUI();
+                }
+            });
+
+            conn.on('close', () => {
+                updateStatus("অফলাইন", false);
+                conn = null;
+            });
+        }
+
+        function sendMessage() {
+            const input = document.getElementById('msg-input');
+            const text = input.value.trim();
+            if (!text) return;
+
+            if (conn && conn.open) {
+                conn.send({ type: 'chat', text: text });
+                appendMessage(text, 'sent');
+                input.value = '';
+            } else {
+                alert("অপরজন এখনো অনলাইনে নেই! দুজনেই অ্যাপটি খুললে মেসেজ যাবে।");
+            }
+        }
+
+        function handleKeyPress(e) {
+            if (e.key === 'Enter') sendMessage();
+        }
+
+        function appendMessage(text, type) {
+            const chatBox = document.getElementById('chat-box');
+            const div = document.createElement('div');
+            div.className = `msg ${type}`;
+            div.innerText = text;
+            chatBox.appendChild(div);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function addSystemMessage(text) {
+            const chatBox = document.getElementById('chat-box');
+            const div = document.createElement('div');
+            div.className = 'system-msg';
+            div.innerText = text;
+            chatBox.appendChild(div);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function updateStatus(text, isOnline) {
+            const statusEl = document.getElementById('connection-status');
+            statusEl.innerText = text;
+            if (isOnline) {
+                statusEl.classList.add('online');
+            } else {
+                statusEl.classList.remove('online');
+            }
+        }
+
+        // ভিডিও কল শুরু করা
+        async function startVideoCall() {
+            if (!conn || !conn.open) {
+                alert("অপরজন অনলাইনে নেই, তাই এখন কল করা যাচ্ছে না।");
+                return;
+            }
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                document.getElementById('local-video').srcObject = localStream;
+                document.getElementById('video-container').style.display = 'block';
+
+                const call = peer.call(partnerId, localStream);
+                currentCall = call;
+                setupCallEvents(call);
+            } catch (err) {
+                alert("ক্যামেরা বা মাইক্রোফোন চালু করা যায়নি। ব্রাউজার সেটিংস থেকে পারমিশন দিন।");
+            }
+        }
+
+        function setupCallEvents(call) {
+            call.on('stream', (remoteStream) => {
+                document.getElementById('remote-video').srcObject = remoteStream;
+            });
+            call.on('close', () => {
+                closeVideoUI();
+            });
+        }
+
+        function endVideoCall() {
+            if (currentCall) {
+                currentCall.close();
+            }
+            if (conn && conn.open) {
+                conn.send({ type: 'end-call' });
+            }
+            closeVideoUI();
+        }
+
+        function closeVideoUI() {
+            document.getElementById('video-container').style.display = 'none';
+            if (localStream) {
+                localStream.getTracks().forEach(track => track.stop());
+                localStream = null;
+            }
+            currentCall = null;
+        }
+
+        function toggleMic() {
+            if (!localStream) return;
+            isMicOn = !isMicOn;
+            localStream.getAudioTracks()[0].enabled = isMicOn;
+            document.getElementById('mic-btn').style.opacity = isMicOn ? "1" : "0.4";
+        }
+
+        function toggleCam() {
+            if (!localStream) return;
+            isCamOn = !isCamOn;
+            localStream.getVideoTracks()[0].enabled = isCamOn;
+            document.getElementById('cam-btn').style.opacity = isCamOn ? "1" : "0.4";
+        }
+    </script>
+</body>
+</html>
